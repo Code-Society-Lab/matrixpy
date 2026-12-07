@@ -7,6 +7,7 @@ from nio import (
     RoomGetEventError,
     RoomReadMarkersError,
     RoomInviteError,
+    RoomLeaveError,
     RoomBanError,
     RoomUnbanError,
     RoomKickError,
@@ -324,6 +325,36 @@ async def test_mark_as_read_with_api_error__expect_matrix_error(room, client):
 
     with pytest.raises(MatrixError, match="Failed to mark as read"):
         await room.mark_as_read("$event123")
+
+
+# LEAVE
+
+
+@pytest.mark.asyncio
+async def test_leave__expect_room_leave_call(room, client):
+    client.room_leave = AsyncMock()
+
+    await room.leave()
+
+    client.room_leave.assert_awaited_once_with(room_id="!room:example.com")
+
+
+@pytest.mark.asyncio
+async def test_leave_with_error__expect_matrix_error(room, client):
+    client.room_leave = AsyncMock(side_effect=Exception("Network error"))
+
+    with pytest.raises(MatrixError, match="Failed to leave room"):
+        await room.leave()
+
+
+@pytest.mark.asyncio
+async def test_leave_with_api_error__expect_matrix_error(room, client):
+    client.room_leave = AsyncMock(
+        return_value=RoomLeaveError("not allowed", "M_FORBIDDEN")
+    )
+
+    with pytest.raises(MatrixError, match="Failed to leave room"):
+        await room.leave()
 
 
 # INVITE

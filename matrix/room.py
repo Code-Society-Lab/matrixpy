@@ -441,6 +441,24 @@ class Room:
             error_message="Failed to mark as read",
         )
 
+    async def leave(self) -> None:
+        """Leave the room.
+
+        The bot stops receiving events from the room and is removed from its
+        member list. Useful for a bot that joined a room temporarily, or was
+        invited to one it should decline after inspecting it.
+
+        ## Example
+
+        ```python
+        await room.leave()
+        ```
+        """
+        await matrix_call(
+            self.client.room_leave(room_id=self.room_id),
+            error_message="Failed to leave room",
+        )
+
     async def invite_user(self, user_id: str) -> None:
         """Invite a user to the room.
 
