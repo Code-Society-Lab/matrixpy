@@ -527,6 +527,25 @@ async def test_set_name__expect_room_name_state_event(room, client):
 
 
 @pytest.mark.asyncio
+async def test_set_name__expect_local_name_updated(room, client):
+    client.room_put_state = AsyncMock()
+
+    await room.set_name("General")
+
+    assert room.name == "General"
+
+
+@pytest.mark.asyncio
+async def test_set_name_with_error__expect_local_name_unchanged(room, client):
+    client.room_put_state = AsyncMock(side_effect=Exception("Insufficient permissions"))
+
+    with pytest.raises(MatrixError, match="Failed to set room name"):
+        await room.set_name("General")
+
+    assert room.name == "Test Room"
+
+
+@pytest.mark.asyncio
 async def test_set_name_with_error__expect_matrix_error(room, client):
     client.room_put_state = AsyncMock(side_effect=Exception("Insufficient permissions"))
 
@@ -558,6 +577,25 @@ async def test_set_topic__expect_room_topic_state_event(room, client):
         event_type="m.room.topic",
         content={"topic": "Last updated: 13:00 UTC"},
     )
+
+
+@pytest.mark.asyncio
+async def test_set_topic__expect_local_topic_updated(room, client):
+    client.room_put_state = AsyncMock()
+
+    await room.set_topic("Last updated: 13:00 UTC")
+
+    assert room.topic == "Last updated: 13:00 UTC"
+
+
+@pytest.mark.asyncio
+async def test_set_topic_with_error__expect_local_topic_unchanged(room, client):
+    client.room_put_state = AsyncMock(side_effect=Exception("Insufficient permissions"))
+
+    with pytest.raises(MatrixError, match="Failed to set room topic"):
+        await room.set_topic("Last updated: 13:00 UTC")
+
+    assert room.topic == "A test room"
 
 
 @pytest.mark.asyncio

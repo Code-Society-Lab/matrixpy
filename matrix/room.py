@@ -541,6 +541,7 @@ class Room:
             ),
             error_message="Failed to set room name",
         )
+        self._matrix_room.name = name
 
     async def set_topic(self, topic: str) -> None:
         """Set the room's topic.
@@ -563,6 +564,7 @@ class Room:
             ),
             error_message="Failed to set room topic",
         )
+        self._matrix_room.topic = topic
 
     async def get_members(self) -> list[str]:
         """Fetch the list of user IDs currently joined to the room.
