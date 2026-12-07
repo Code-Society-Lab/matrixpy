@@ -520,6 +520,50 @@ class Room:
             error_message="Failed to kick user",
         )
 
+    async def set_name(self, name: str) -> None:
+        """Set the room's display name.
+
+        The bot must have permission to change the room name. The new name is
+        stored as the room's `m.room.name` state event, so it is visible to
+        every client in the room.
+
+        ## Example
+
+        ```python
+        await room.set_name("General")
+        ```
+        """
+        await matrix_call(
+            self.client.room_put_state(
+                room_id=self.room_id,
+                event_type="m.room.name",
+                content={"name": name},
+            ),
+            error_message="Failed to set room name",
+        )
+
+    async def set_topic(self, topic: str) -> None:
+        """Set the room's topic.
+
+        The bot must have permission to change the room topic. The new topic is
+        stored as the room's `m.room.topic` state event, so it is visible to
+        every client in the room. Useful for live status a bot keeps up to date.
+
+        ## Example
+
+        ```python
+        await room.set_topic("Last updated: 13:00 UTC")
+        ```
+        """
+        await matrix_call(
+            self.client.room_put_state(
+                room_id=self.room_id,
+                event_type="m.room.topic",
+                content={"topic": topic},
+            ),
+            error_message="Failed to set room topic",
+        )
+
     async def get_members(self) -> list[str]:
         """Fetch the list of user IDs currently joined to the room.
 
