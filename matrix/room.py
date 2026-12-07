@@ -458,6 +458,8 @@ class Room:
             self.client.room_leave(room_id=self.room_id),
             error_message="Failed to leave room",
         )
+        self.client.rooms.pop(self.room_id, None)
+        self.client.encrypted_rooms.discard(self.room_id)
 
     async def invite_user(self, user_id: str) -> None:
         """Invite a user to the room.
