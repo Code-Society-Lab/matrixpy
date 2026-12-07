@@ -33,7 +33,7 @@ dev = [
     "black==26.10.1",
     "mypy==2.4.1",
     "pre-commit==4.6.2",
-    "types-PyYAML==6.0.12.20260906",
+    "types-PyYAML==6.0.12.20261122",
     "types-Markdown==3.11.3.20261122",
 ]
 doc = [
