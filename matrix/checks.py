@@ -94,6 +94,36 @@ def is_moderator() -> Callable:
     return wrapper
 
 
+def can_redact() -> Callable:
+    """
+    Decorator to restrict a command to users who are allowed to redact
+    messages in the room (power level >= the room's `redact` level).
+
+    ## Example
+
+    ```python
+    @can_redact()
+    @bot.command("redact")
+    async def redact(ctx: Context, message: Message) -> None:
+        await message.delete(reason="Breaking the rules")
+
+    @redact.error(CheckError)
+    async def redact_error(ctx: Context, error: CheckError) -> None:
+        await ctx.reply("You cannot redact messages in this room.")
+    ```
+    """
+
+    async def _can_redact(ctx: "Context") -> bool:
+        power_levels = ctx.room.power_levels
+        return power_levels.can_user_redact(ctx.sender)  # type: ignore[no-any-return]
+
+    def wrapper(cmd: "Command") -> "Command":
+        cmd.check(_can_redact)
+        return cmd
+
+    return wrapper
+
+
 def is_room_encrypted() -> Callable:
     """
     Decorator to restrict a command to encrypted rooms.

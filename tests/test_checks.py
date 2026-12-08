@@ -1,13 +1,20 @@
 import pytest
 
 from unittest.mock import AsyncMock, Mock
-from nio import MatrixRoom, RoomMessageText, AsyncClient, PowerLevels
+from nio import (
+    MatrixRoom,
+    RoomMessageText,
+    AsyncClient,
+    DefaultLevels,
+    PowerLevels,
+)
 
 from matrix.checks import (
     ADMIN_POWER_LEVEL,
     MODERATOR_POWER_LEVEL,
     is_admin,
     is_moderator,
+    can_redact,
     is_room_encrypted,
 )
 from matrix.command import Command
@@ -247,6 +254,115 @@ async def test_is_room_encrypted__allows_command_when_encrypted(bot, client):
     is_room_encrypted()(cmd)
 
     ctx = make_context(bot, client, "@user:example.com", 0, encrypted=True)
+    await cmd(ctx)
+
+    assert called is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "level, expected",
+    [
+        (ADMIN_POWER_LEVEL, True),
+        (MODERATOR_POWER_LEVEL, True),
+        (MODERATOR_POWER_LEVEL - 1, False),
+        (0, False),
+    ],
+)
+async def test_can_redact_check__respects_power_level_boundaries(
+    bot, client, level, expected
+):
+    """With the default redact level of 50, only >= 50 may redact."""
+
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    can_redact()(cmd)
+
+    check = cmd.checks[-1]
+    ctx = make_context(bot, client, "@user:example.com", level)
+
+    assert await check(ctx) is expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "level, expected",
+    [
+        (74, False),
+        (75, True),
+    ],
+)
+async def test_can_redact_check__respects_custom_redact_level(
+    bot, client, level, expected
+):
+    """A room that requires 75 to redact only admits users at >= 75."""
+
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    can_redact()(cmd)
+
+    matrix_room = Mock(spec=MatrixRoom)
+    matrix_room.room_id = "!room:example.com"
+    matrix_room.power_levels = PowerLevels(
+        defaults=DefaultLevels(redact=75),
+        users={"@user:example.com": level},
+    )
+
+    room = Room(matrix_room, client)
+    ctx = Context(bot, room, make_event("@user:example.com"))
+
+    assert await cmd.checks[-1](ctx) is expected
+
+
+def test_can_redact__returns_the_same_command():
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    assert can_redact()(cmd) is cmd
+
+
+@pytest.mark.asyncio
+async def test_can_redact__raises_check_error_when_not_allowed(bot, client):
+    called = False
+
+    async def restricted(ctx):
+        nonlocal called
+        called = True
+
+    cmd = Command(restricted)
+    can_redact()(cmd)
+
+    caught: list[Exception] = []
+
+    @cmd.error(CheckError)
+    async def on_check_error(ctx, error):
+        caught.append(error)
+
+    ctx = make_context(bot, client, "@user:example.com", 0)
+    await cmd(ctx)
+
+    assert called is False
+    assert len(caught) == 1
+    assert isinstance(caught[0], CheckError)
+
+
+@pytest.mark.asyncio
+async def test_can_redact__allows_command_when_allowed(bot, client):
+    called = False
+
+    async def restricted(ctx):
+        nonlocal called
+        called = True
+
+    cmd = Command(restricted)
+    can_redact()(cmd)
+
+    ctx = make_context(bot, client, "@mod:example.com", MODERATOR_POWER_LEVEL)
     await cmd(ctx)
 
     assert called is True
