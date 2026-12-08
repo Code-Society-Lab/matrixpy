@@ -331,37 +331,31 @@ async def test_mark_as_read_with_api_error__expect_matrix_error(room, client):
 
 
 @pytest.mark.asyncio
-async def test_leave__expect_room_leave_call(room, client):
+async def test_leave__expect_room_removed(room, client, matrix_room):
     client.room_leave = AsyncMock()
+    other_room = Mock(spec=MatrixRoom)
+    client.rooms = {"!room:example.com": matrix_room, "!other:example.com": other_room}
+    client.encrypted_rooms = {"!room:example.com", "!other:example.com"}
 
     await room.leave()
 
+    assert client.rooms == {"!other:example.com": other_room}
+    assert client.encrypted_rooms == {"!other:example.com"}
     client.room_leave.assert_awaited_once_with(room_id="!room:example.com")
 
 
 @pytest.mark.asyncio
-async def test_leave__expect_room_dropped_from_client_caches(room, client):
-    client.room_leave = AsyncMock()
-    client.rooms = {"!room:example.com": "room-object"}
-    client.encrypted_rooms = {"!room:example.com"}
-
-    await room.leave()
-
-    assert "!room:example.com" not in client.rooms
-    assert "!room:example.com" not in client.encrypted_rooms
-
-
-@pytest.mark.asyncio
-async def test_leave_with_error__expect_room_kept_in_client_caches(room, client):
+async def test_leave_with_error__expect_room_kept(room, client, matrix_room):
     client.room_leave = AsyncMock(side_effect=Exception("Network error"))
-    client.rooms = {"!room:example.com": "room-object"}
-    client.encrypted_rooms = {"!room:example.com"}
+    other_room = Mock(spec=MatrixRoom)
+    client.rooms = {"!room:example.com": matrix_room, "!other:example.com": other_room}
+    client.encrypted_rooms = {"!room:example.com", "!other:example.com"}
 
     with pytest.raises(MatrixError, match="Failed to leave room"):
         await room.leave()
 
-    assert "!room:example.com" in client.rooms
-    assert "!room:example.com" in client.encrypted_rooms
+    assert client.rooms == {"!room:example.com": matrix_room, "!other:example.com": other_room}
+    assert client.encrypted_rooms == {"!room:example.com", "!other:example.com"}
 
 
 @pytest.mark.asyncio
