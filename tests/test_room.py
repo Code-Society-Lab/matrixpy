@@ -354,7 +354,10 @@ async def test_leave_with_error__expect_room_kept(room, client, matrix_room):
     with pytest.raises(MatrixError, match="Failed to leave room"):
         await room.leave()
 
-    assert client.rooms == {"!room:example.com": matrix_room, "!other:example.com": other_room}
+    assert client.rooms == {
+        "!room:example.com": matrix_room,
+        "!other:example.com": other_room,
+    }
     assert client.encrypted_rooms == {"!room:example.com", "!other:example.com"}
 
 
