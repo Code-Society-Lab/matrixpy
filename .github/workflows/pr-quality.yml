@@ -1,0 +1,36 @@
+name: PR Quality
+
+on:
+  # The action reads the PR through the API and never checks out or runs its code
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  anti-slop:
+    name: Anti Slop
+    permissions:
+      contents: read # read the PR template and the commits of the PR
+      issues: read # read the reactions on the PR
+      pull-requests: write # label and comment on the PR
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: peakoss/anti-slop@v0.4.0
+        with:
+          # Flag for a manual check, never close
+          close-pr: false
+          failure-add-pr-labels: "needs triage"
+          failure-pr-message: |
+            Hi, this pull request was flagged for a manual check before review.
+
+            This isn't a rejection. Please read [CONTRIBUTING.md](https://github.com/Code-Society-Lab/matrixpy/blob/main/CONTRIBUTING.md), especially the sections on good first issues and AI usage, and reply in your own words with how you tested your change.
+
+            cc @PenguinBoi12
