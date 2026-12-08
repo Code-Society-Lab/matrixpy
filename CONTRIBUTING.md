@@ -43,6 +43,20 @@ Write tests for your code.
 - If you are fixing a bug, add a regression test that references the original issue.
 - If you are implementing a new feature, add tests covering the new functionality.
 
+## Good first issues
+Issues labeled `good first issue` are meant to be your first contribution: a way to learn the codebase before taking on bigger issues. They are not a way to rack up contributions. Each person may take **one** good first issue, unless a maintainer approves another one.
+
+## AI usage
+AI-assisted code is welcome, as long as it meets the same standards as any other contribution:
+
+- It is of the same quality and as rigorously tested as the rest of the codebase.
+- It follows Python's conventions and those of this codebase.
+- It is documented like the rest of the code.
+
+Your PR description, comments and replies must be written by you, not generated. You are expected to understand every line you submit and to be able to explain it when asked.
+
+Pull requests that don't respect this may be closed and labeled `low effort`.
+
 ## Before opening a PR
 
 Before you open your PR, please go through this checklist and make sure you've checked all the items that apply:
