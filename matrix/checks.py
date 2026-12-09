@@ -120,3 +120,32 @@ def is_room_encrypted() -> Callable:
         return cmd
 
     return wrapper
+
+
+def can_redact() -> Callable:
+    """
+    Decorator to restrict a command to users with permission to redact messages
+    in the room.
+
+    ## Example
+
+    ```python
+    @can_redact()
+    @bot.command("purge")
+    async def purge(ctx: Context) -> None:
+        await ctx.reply("Purging messages...")
+
+    @purge.error(CheckError)
+    async def purge_error(ctx: Context, error: CheckError) -> None:
+        await ctx.reply("You must have permission to redact messages.")
+    ```
+    """
+
+    async def _can_redact(ctx: "Context") -> bool:
+        return bool(ctx.room.power_levels.can_user_redact(ctx.sender))
+
+    def wrapper(cmd: "Command") -> "Command":
+        cmd.check(_can_redact)
+        return cmd
+
+    return wrapper
