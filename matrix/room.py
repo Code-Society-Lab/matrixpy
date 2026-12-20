@@ -566,6 +566,24 @@ class Room:
         )
         self._matrix_room.topic = topic
 
+    async def leave(self) -> None:
+        """Leave the room.
+
+        The bot stops receiving events from the room once it has left. It can
+        only rejoin if it is invited again or if the room is public. This can
+        also be used to decline a pending invite.
+
+        ## Example
+
+        ```python
+        await room.leave()
+        ```
+        """
+        await matrix_call(
+            self.client.room_leave(room_id=self.room_id),
+            error_message="Failed to leave room",
+        )
+
     async def get_members(self) -> list[str]:
         """Fetch the list of user IDs currently joined to the room.
 

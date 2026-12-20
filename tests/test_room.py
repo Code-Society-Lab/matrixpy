@@ -10,6 +10,7 @@ from nio import (
     RoomBanError,
     RoomUnbanError,
     RoomKickError,
+    RoomLeaveError,
     RoomPutStateError,
     JoinedMembersError,
 )
@@ -470,6 +471,36 @@ async def test_kick_user_with_api_error__expect_matrix_error(room, client):
 
     with pytest.raises(MatrixError, match="Failed to kick user"):
         await room.kick_user("@troublemaker:example.com")
+
+
+# LEAVE
+
+
+@pytest.mark.asyncio
+async def test_leave__expect_room_leave_called(room, client):
+    client.room_leave = AsyncMock()
+
+    await room.leave()
+
+    client.room_leave.assert_awaited_once_with(room_id="!room:example.com")
+
+
+@pytest.mark.asyncio
+async def test_leave_with_error__expect_matrix_error(room, client):
+    client.room_leave = AsyncMock(side_effect=Exception("Connection lost"))
+
+    with pytest.raises(MatrixError, match="Failed to leave room"):
+        await room.leave()
+
+
+@pytest.mark.asyncio
+async def test_leave_with_api_error__expect_matrix_error(room, client):
+    client.room_leave = AsyncMock(
+        return_value=RoomLeaveError("not in room", "M_FORBIDDEN")
+    )
+
+    with pytest.raises(MatrixError, match="Failed to leave room"):
+        await room.leave()
 
 
 # GET MEMBERS
