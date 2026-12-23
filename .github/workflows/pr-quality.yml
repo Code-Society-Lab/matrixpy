@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: peakoss/anti-slop@v0.4.0
         with:
+          max-failures: 1
           close-pr: false
           require-pr-template: true
           failure-add-pr-labels: "needs triage"
