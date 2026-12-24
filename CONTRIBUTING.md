@@ -49,6 +49,17 @@ Write tests for your code.
 ## Good first issues
 Issues labeled `good first issue` are meant to be your first contribution: a way to learn the codebase before taking on bigger issues. They are not a way to rack up contributions. Each person may take **one** good first issue, unless a maintainer approves another one.
 
+## Show that it works
+Every feature and bug fix PR must include a demo of the change running with a real bot in a Matrix room. A screen recording is preferred, but clear screenshots are accepted.
+
+- For a feature, show it working. If it can fail or be refused, show that too.
+- For a bug fix, show the behavior before and after your fix.
+- If the change isn't visible in a room, show the bot's logs or terminal output instead.
+
+Passing tests don't replace a demo. PRs without one won't be reviewed until it's added.
+
+Make sure no access tokens, passwords or any other sensitive information are visible.
+
 ## AI usage
 AI-assisted code is welcome, as long as it meets the same standards as any other contribution:
 
@@ -61,7 +72,6 @@ Your PR description, comments and replies must be written by you, not generated.
 Pull requests that don't respect this may be closed and labeled `low effort`.
 
 ## Before opening a PR
-
 Before you open your PR, please go through this checklist and make sure you've checked all the items that apply:
 
 - [ ] Format your code, ensure that your code is clean and follows Python's [PEP-0008](https://www.python.org/dev/peps/pep-0008/)
@@ -69,6 +79,7 @@ Before you open your PR, please go through this checklist and make sure you've c
 - [ ] All your code is typed ([type hinting](https://docs.python.org/3/library/typing.html))
 - [ ] Your code passes all tests (run [`pytest`](https://docs.pytest.org/en/stable/))
 - [ ] Verify your code for grammar and spelling mistakes (The code, documentation and other text must be in English)
+- [ ] You included a demo of your change running with a real bot (features and bug fixes)
 
 
 ## After opening a PR
