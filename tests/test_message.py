@@ -463,3 +463,29 @@ async def test_unpin_with_put_error__expect_matrix_error(message, client):
 
     with pytest.raises(MatrixError, match="Failed to unpin message: .*M_FORBIDDEN"):
         await message.unpin()
+
+
+@pytest.mark.asyncio
+async def test_forward__expect_message_sent_to_destination_room(message):
+    destination_room = MagicMock(spec=Room)
+    forwarded_message = MagicMock(spec=Message)
+    destination_room.send_text = AsyncMock(return_value=forwarded_message)
+
+    result = await message.forward(destination_room)
+
+    destination_room.send_text.assert_awaited_once_with("Hello world!")
+    assert result is forwarded_message
+
+
+@pytest.mark.asyncio
+async def test_forward_without_body__expect_matrix_error(message):
+    message._body = None
+    destination_room = MagicMock(spec=Room)
+    destination_room.send_text = AsyncMock()
+
+    with pytest.raises(
+        MatrixError, match="Cannot forward a message without a text body"
+    ):
+        await message.forward(destination_room)
+
+    destination_room.send_text.assert_not_awaited()

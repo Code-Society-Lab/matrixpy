@@ -120,6 +120,13 @@ class Message:
         except Exception as e:
             raise MatrixError(f"Failed to send reply: {e}")
 
+    async def forward(self, room: "Room") -> "Message":
+        """Forward this message to another room."""
+        if self.body is None:
+            raise MatrixError("Cannot forward a message without a text body")
+
+        return await room.send_text(self.body)
+
     async def react(self, emoji: str) -> None:
         """Add a reaction emoji to this message.
 
