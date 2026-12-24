@@ -27,3 +27,4 @@ An example of usage of the feature
 - Run `mypy matrix/`
 - Run `pytest tests/`
 - Run `black .`
+- Record a short demo of it working with a real bot (screenshots are accepted)
