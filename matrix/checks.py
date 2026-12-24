@@ -94,6 +94,34 @@ def is_moderator() -> Callable:
     return wrapper
 
 
+def can_invite() -> Callable:
+    """
+    Decorator to restrict a command to users who can invite others to the room.
+
+    ## Example
+
+    ```python
+    @can_invite()
+    @bot.command("invite")
+    async def invite(ctx: Context, user_id: str) -> None:
+        await ctx.room.invite_user(user_id)
+
+    @invite.error(CheckError)
+    async def invite_error(ctx: Context, error: CheckError) -> None:
+        await ctx.reply("You are not allowed to invite users to this room.")
+    ```
+    """
+
+    async def _can_invite(ctx: "Context") -> bool:
+        return await ctx.member.has_room_permission(ctx.room, "invite")
+
+    def wrapper(cmd: "Command") -> "Command":
+        cmd.check(_can_invite)
+        return cmd
+
+    return wrapper
+
+
 def is_room_encrypted() -> Callable:
     """
     Decorator to restrict a command to encrypted rooms.

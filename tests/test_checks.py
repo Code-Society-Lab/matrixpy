@@ -6,13 +6,14 @@ from nio import MatrixRoom, RoomMessageText, AsyncClient, PowerLevels
 from matrix.checks import (
     ADMIN_POWER_LEVEL,
     MODERATOR_POWER_LEVEL,
+    can_invite,
     is_admin,
     is_moderator,
     is_room_encrypted,
 )
 from matrix.command import Command
 from matrix.context import Context
-from matrix.errors import CheckError
+from matrix.errors import CheckError, MatrixApiError
 from matrix.room import Room
 
 
@@ -54,6 +55,10 @@ def make_context(
 
     room = Room(matrix_room, client)
     return Context(bot, room, make_event(sender))
+
+
+def set_power_levels_response(ctx: Context, content: dict[str, object]) -> None:
+    ctx.room.get_state_event = AsyncMock(return_value=Mock(content=content))
 
 
 @pytest.mark.asyncio
@@ -183,6 +188,131 @@ async def test_is_moderator__allows_command_when_moderator(bot, client):
     await cmd(ctx)
 
     assert called is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("level, expected", [(0, True), (-1, False)])
+async def test_can_invite_check__uses_default_invite_level(
+    bot, client, level, expected
+):
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    can_invite()(cmd)
+
+    ctx = make_context(bot, client, "@user:example.com", level)
+    set_power_levels_response(
+        ctx, {"users": {"@user:example.com": level}, "users_default": 0}
+    )
+
+    assert await cmd.checks[-1](ctx) is expected
+    ctx.room.get_state_event.assert_awaited_once_with("m.room.power_levels", "")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("level, expected", [(74, False), (75, True)])
+async def test_can_invite_check__respects_custom_invite_level(
+    bot, client, level, expected
+):
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    can_invite()(cmd)
+
+    ctx = make_context(bot, client, "@user:example.com", level)
+    set_power_levels_response(
+        ctx,
+        {
+            "users": {"@user:example.com": level},
+            "users_default": 0,
+            "invite": 75,
+        },
+    )
+
+    assert await cmd.checks[-1](ctx) is expected
+
+
+def test_can_invite__returns_the_same_command():
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    assert can_invite()(cmd) is cmd
+
+
+@pytest.mark.asyncio
+async def test_can_invite__raises_check_error_when_not_allowed(bot, client):
+    called = False
+
+    async def restricted(ctx):
+        nonlocal called
+        called = True
+
+    cmd = Command(restricted)
+    can_invite()(cmd)
+
+    caught: list[Exception] = []
+
+    @cmd.error(CheckError)
+    async def on_check_error(ctx, error):
+        caught.append(error)
+
+    ctx = make_context(bot, client, "@user:example.com", 0)
+    set_power_levels_response(
+        ctx,
+        {
+            "users": {"@user:example.com": 49},
+            "users_default": 0,
+            "invite": 50,
+        },
+    )
+    await cmd(ctx)
+
+    assert called is False
+    assert len(caught) == 1
+    assert isinstance(caught[0], CheckError)
+
+
+@pytest.mark.asyncio
+async def test_can_invite__allows_command_when_allowed(bot, client):
+    called = False
+
+    async def restricted(ctx):
+        nonlocal called
+        called = True
+
+    cmd = Command(restricted)
+    can_invite()(cmd)
+
+    ctx = make_context(bot, client, "@user:example.com", 50)
+    set_power_levels_response(
+        ctx,
+        {
+            "users": {"@user:example.com": 50},
+            "users_default": 0,
+            "invite": 50,
+        },
+    )
+    await cmd(ctx)
+
+    assert called is True
+
+
+@pytest.mark.asyncio
+async def test_can_invite__propagates_state_fetch_errors(bot, client):
+    async def my_command(ctx):
+        pass
+
+    cmd = Command(my_command)
+    can_invite()(cmd)
+
+    ctx = make_context(bot, client, "@user:example.com", 0)
+    ctx.room.get_state_event = AsyncMock(side_effect=MatrixApiError("request failed"))
+
+    with pytest.raises(MatrixApiError, match="request failed"):
+        await cmd.checks[-1](ctx)
 
 
 @pytest.mark.asyncio
