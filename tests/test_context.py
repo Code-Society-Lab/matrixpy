@@ -21,7 +21,26 @@ def matrix_room():
 
 @pytest.fixture
 def client():
+    from nio import RoomMessage
+
     client = AsyncMock(spec=AsyncClient)
+
+    sent_event = RoomMessage.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$reply123",
+            "room_id": "!room:example.com",
+            "sender": "@bot:matrix.org",
+            "origin_server_ts": 123457,
+            "content": {
+                "msgtype": "m.text",
+                "body": "Sent message",
+            },
+            "unsigned": {},
+        }
+    )
+    client.room_get_event = AsyncMock(return_value=Mock(event=sent_event))
+
     return client
 
 

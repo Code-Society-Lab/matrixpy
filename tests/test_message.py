@@ -4,6 +4,7 @@ from nio import (
     MatrixRoom,
     AsyncClient,
     Event,
+    RoomMessage,
     RoomGetStateEventResponse,
     RoomGetStateEventError,
     RoomPutStateError,
@@ -41,11 +42,19 @@ def room(matrix_room, client):
 
 @pytest.fixture
 def mock_event():
-    event = MagicMock(spec=Event)
-    event.event_id = "$event123"
-    event.body = "Hello world!"
-    event.sender = "@user:matrix.org"
-    return event
+    event_data = {
+        "type": "m.room.message",
+        "event_id": "$event123",
+        "room_id": "!room:example.com",
+        "sender": "@user:matrix.org",
+        "origin_server_ts": 123456789,
+        "content": {
+            "msgtype": "m.text",
+            "body": "Hello world!",
+        },
+        "unsigned": {},
+    }
+    return RoomMessage.parse_event(event_data)
 
 
 @pytest.fixture
@@ -58,6 +67,19 @@ async def test_reply__expect_threaded_reply_message(message, client):
     mock_response = Mock()
     mock_response.event_id = "$reply456"
     client.room_send = AsyncMock(return_value=mock_response)
+
+    reply_event = RoomMessage.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$reply456",
+            "room_id": "!room:example.com",
+            "sender": "@bot:matrix.org",
+            "origin_server_ts": 123456790,
+            "content": {"msgtype": "m.text", "body": "Replying to you!"},
+            "unsigned": {},
+        }
+    )
+    client.room_get_event = AsyncMock(return_value=Mock(event=reply_event))
 
     result = await message.reply("Replying to you!")
 
@@ -191,6 +213,10 @@ async def test_edit__expect_message_updated(message, client):
     assert content["m.relates_to"]["rel_type"] == "m.replace"
     assert content["m.relates_to"]["event_id"] == "$event123"
     assert message.body == "Updated content"
+    assert message.content == {
+        "msgtype": "m.text",
+        "body": "Updated content",
+    }
 
 
 @pytest.mark.asyncio
@@ -211,6 +237,10 @@ async def test_edit_with_api_error__expect_local_body_unchanged(message, client)
         await message.edit("New content")
 
     assert message.body == "Hello world!"
+    assert message.content == {
+        "msgtype": "m.text",
+        "body": "Hello world!",
+    }
 
 
 @pytest.mark.asyncio
@@ -469,23 +499,73 @@ async def test_unpin_with_put_error__expect_matrix_error(message, client):
 async def test_forward__expect_message_sent_to_destination_room(message):
     destination_room = MagicMock(spec=Room)
     forwarded_message = MagicMock(spec=Message)
-    destination_room.send_text = AsyncMock(return_value=forwarded_message)
+    destination_room.send_message = AsyncMock(return_value=forwarded_message)
 
     result = await message.forward(destination_room)
 
-    destination_room.send_text.assert_awaited_once_with("Hello world!")
+    destination_room.send_message.assert_awaited_once_with(message, mention=False)
     assert result is forwarded_message
 
 
 @pytest.mark.asyncio
-async def test_forward_without_body__expect_matrix_error(message):
-    message._body = None
+async def test_forward_with_mentions__expect_mention_flag_preserved(message):
     destination_room = MagicMock(spec=Room)
-    destination_room.send_text = AsyncMock()
+    forwarded_message = MagicMock(spec=Message)
+    destination_room.send_message = AsyncMock(return_value=forwarded_message)
+
+    result = await message.forward(destination_room, mention=True)
+
+    destination_room.send_message.assert_awaited_once_with(message, mention=True)
+    assert result is forwarded_message
+
+
+@pytest.mark.parametrize("event_type", ["m.room.encrypted", "m.room.member"])
+def test_message__rejects_non_message_events(room, client, event_type):
+    event = Mock(source={"type": event_type})
 
     with pytest.raises(
-        MatrixError, match="Cannot forward a message without a text body"
+        MatrixError,
+        match="Cannot create a message from a non-message or undecrypted event",
     ):
-        await message.forward(destination_room)
+        Message(room=room, event=event, client=client)
 
-    destination_room.send_text.assert_not_awaited()
+
+def test_message__rejects_invalid_content(room, client):
+    event = Mock(
+        source={
+            "type": "m.room.message",
+            "content": None,
+        }
+    )
+
+    with pytest.raises(MatrixError, match="Message event has invalid content"):
+        Message(room=room, event=event, client=client)
+
+
+def test_message__uses_new_content_for_edited_event(room, client):
+    event = Mock(
+        source={
+            "type": "m.room.message",
+            "event_id": "$edited",
+            "content": {
+                "msgtype": "m.text",
+                "body": "* Updated text",
+                "m.new_content": {
+                    "msgtype": "m.text",
+                    "body": "Updated text",
+                },
+                "m.relates_to": {
+                    "rel_type": "m.replace",
+                    "event_id": "$original",
+                },
+            },
+        }
+    )
+
+    message = Message(room=room, event=event, client=client)
+
+    assert message.body == "Updated text"
+    assert message.content == {
+        "msgtype": "m.text",
+        "body": "Updated text",
+    }

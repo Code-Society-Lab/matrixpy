@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING, Self
+from copy import deepcopy
+from typing import Any, TYPE_CHECKING, Self
 
 from nio import (
     AsyncClient,
@@ -25,7 +26,31 @@ class Message:
         self._matrix_event: Event = event
         self._client = client
 
-        self._body = getattr(self._matrix_event, "body", None)
+        source = getattr(event, "source", None)
+
+        if not isinstance(source, dict) or source.get("type") != "m.room.message":
+            raise MatrixError(
+                "Cannot create a message from a non-message or undecrypted event"
+            )
+
+        content = source.get("content")
+
+        if not isinstance(content, dict):
+            raise MatrixError("Message event has invalid content")
+
+        relation = content.get("m.relates_to")
+        new_content = content.get("m.new_content")
+
+        if (
+            isinstance(relation, dict)
+            and relation.get("rel_type") == "m.replace"
+            and isinstance(new_content, dict)
+        ):
+            content = new_content
+
+        self._content = deepcopy(content)
+        body = self._content.get("body")
+        self._body = body if isinstance(body, str) else None
 
     def __repr__(self) -> str:
         return f"<Message id={self.event_id!r} body={self.body!r}>"
@@ -54,6 +79,11 @@ class Message:
     def body(self) -> str | None:
         """The text content of this message."""
         return self._body
+
+    @property
+    def content(self) -> dict[str, Any]:
+        """The complete content payload of this message."""
+        return deepcopy(self._content)
 
     @property
     def key(self) -> str | None:
@@ -120,12 +150,19 @@ class Message:
         except Exception as e:
             raise MatrixError(f"Failed to send reply: {e}")
 
-    async def forward(self, room: "Room") -> "Message":
-        """Forward this message to another room."""
-        if self.body is None:
-            raise MatrixError("Cannot forward a message without a text body")
+    async def forward(self, room: "Room", *, mention: bool = False) -> "Message":
+        """Forward this message to another room.
 
-        return await room.send_text(self.body)
+        ## Example
+
+        ```python
+        await message.forward(destination_room)
+
+        # Preserve original mention metadata if desired.
+        await message.forward(destination_room, mention=True)
+        ```
+        """
+        return await room.send_message(self, mention=mention)
 
     async def react(self, emoji: str) -> None:
         """Add a reaction emoji to this message.
@@ -206,6 +243,10 @@ class Message:
             ),
             error_message="Failed to edit message",
         )
+        self._content = {
+            "msgtype": "m.text",
+            "body": new_body,
+        }
         self._body = new_body
 
     async def delete(self, reason: str | None = None) -> None:

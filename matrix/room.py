@@ -221,6 +221,52 @@ class Room:
 
         return await self._send_payload(payload)
 
+    async def send_message(
+        self,
+        message: Message,
+        *,
+        mention: bool = False,
+    ) -> Message:
+        """Send an existing message's content to this room.
+
+        Preserves the original message type and payload, including
+        formatted text, images, and files.
+
+        ## Example
+
+        ```python
+        await destination_room.send_message(message)
+
+        # Preserve original mention metadata.
+        await destination_room.send_message(message, mention=True)
+        ```
+        """
+        content = message.content
+
+        # Remove the original reply or edit relation.
+        content.pop("m.relates_to", None)
+
+        # Avoid notifying mentioned users again by default.
+        if not mention:
+            content.pop("m.mentions", None)
+
+        resp = await matrix_call(
+            self.client.room_send(
+                room_id=self.room_id,
+                message_type="m.room.message",
+                content=content,
+            ),
+            error_message="Failed to send message",
+        )
+
+        event = await self.fetch_event(resp.event_id)
+
+        return Message(
+            room=self,
+            event=event,
+            client=self.client,
+        )
+
     async def send_file(self, file: File) -> Message:
         """Send a file, image, video, or audio to the room.
 
