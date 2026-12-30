@@ -520,17 +520,15 @@ async def test_forward_with_mentions__expect_mention_flag_preserved(message):
 
 
 @pytest.mark.parametrize("event_type", ["m.room.encrypted", "m.room.member"])
-def test_message__rejects_non_message_events(room, client, event_type):
+def test_message__allows_non_message_event_construction(room, client, event_type):
     event = Mock(source={"type": event_type})
 
-    with pytest.raises(
-        MatrixError,
-        match="Cannot create a message from a non-message or undecrypted event",
-    ):
-        Message(room=room, event=event, client=client)
+    message = Message(room=room, event=event, client=client)
+
+    assert message.content == {}
 
 
-def test_message__rejects_invalid_content(room, client):
+def test_message__allows_invalid_content_at_construction(room, client):
     event = Mock(
         source={
             "type": "m.room.message",
@@ -538,8 +536,9 @@ def test_message__rejects_invalid_content(room, client):
         }
     )
 
-    with pytest.raises(MatrixError, match="Message event has invalid content"):
-        Message(room=room, event=event, client=client)
+    message = Message(room=room, event=event, client=client)
+
+    assert message.content == {}
 
 
 def test_message__uses_new_content_for_edited_event(room, client):

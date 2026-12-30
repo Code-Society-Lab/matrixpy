@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, Mock
-from nio import MatrixRoom, RoomMessageText, AsyncClient
+from nio import MatrixRoom, RoomMessage, RoomMessageText, AsyncClient
 from matrix.errors import MatrixError
 from matrix.context import Context
 from matrix.room import Room
@@ -21,8 +21,6 @@ def matrix_room():
 
 @pytest.fixture
 def client():
-    from nio import RoomMessage
-
     client = AsyncMock(spec=AsyncClient)
 
     sent_event = RoomMessage.parse_event(

@@ -10,6 +10,7 @@ from nio import (
 
 from matrix.component import Component
 from matrix.api import matrix_call
+from matrix.errors import MatrixError
 from matrix.message import Message
 from matrix.content import (
     BaseMessageContent,
@@ -24,6 +25,15 @@ from matrix.content import (
     ComponentContent,
 )
 from matrix.types import File, Image, Audio, Video
+
+
+class _ForwardedMessageContent(BaseMessageContent):
+    def __init__(self, content: dict[str, Any]) -> None:
+        self.content = content
+
+    def build(self) -> dict[str, Any]:
+        return self.content
+
 
 _registry: dict[str, type["Room"]] = {}
 
@@ -236,36 +246,27 @@ class Room:
 
         ```python
         await destination_room.send_message(message)
-
-        # Preserve original mention metadata.
         await destination_room.send_message(message, mention=True)
         ```
         """
-        content = message.content
+        event_source = getattr(message.event, "source", None)
 
-        # Remove the original reply or edit relation.
+        if (
+            not isinstance(event_source, dict)
+            or event_source.get("type") != "m.room.message"
+        ):
+            raise MatrixError("Cannot forward a non-message or undecrypted event")
+
+        if not isinstance(event_source.get("content"), dict):
+            raise MatrixError("Message event has invalid content")
+
+        content = message.content
         content.pop("m.relates_to", None)
 
-        # Avoid notifying mentioned users again by default.
         if not mention:
-            content.pop("m.mentions", None)
+            content["m.mentions"] = {}
 
-        resp = await matrix_call(
-            self.client.room_send(
-                room_id=self.room_id,
-                message_type="m.room.message",
-                content=content,
-            ),
-            error_message="Failed to send message",
-        )
-
-        event = await self.fetch_event(resp.event_id)
-
-        return Message(
-            room=self,
-            event=event,
-            client=self.client,
-        )
+        return await self._send_payload(_ForwardedMessageContent(content))
 
     async def send_file(self, file: File) -> Message:
         """Send a file, image, video, or audio to the room.

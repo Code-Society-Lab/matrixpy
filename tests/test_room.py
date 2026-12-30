@@ -781,9 +781,9 @@ async def test_send_message__preserves_content_and_removes_relations(
 
     sent_content = client.room_send.call_args.kwargs["content"]
 
-    assert sent_content == message_content
+    assert sent_content == {**message_content, "m.mentions": {}}
     assert "m.relates_to" not in sent_content
-    assert "m.mentions" not in sent_content
+    assert sent_content["m.mentions"] == {}
     assert message.content == original_before
 
 
@@ -822,3 +822,27 @@ async def test_send_message_with_mentions__preserves_mentions_and_removes_relati
     }
     assert "m.relates_to" not in sent_content
     assert message.content == original_content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_type", ["m.room.encrypted", "m.room.member"])
+async def test_send_message__rejects_non_message_event(room, event_type):
+    message = MagicMock(spec=Message)
+    message.event = Mock(source={"type": event_type})
+
+    with pytest.raises(MatrixError, match="Cannot forward a non-message"):
+        await room.send_message(message)
+
+
+@pytest.mark.asyncio
+async def test_send_message__rejects_invalid_content(room):
+    message = MagicMock(spec=Message)
+    message.event = Mock(
+        source={
+            "type": "m.room.message",
+            "content": None,
+        }
+    )
+
+    with pytest.raises(MatrixError, match="Message event has invalid content"):
+        await room.send_message(message)

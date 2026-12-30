@@ -28,15 +28,10 @@ class Message:
 
         source = getattr(event, "source", None)
 
-        if not isinstance(source, dict) or source.get("type") != "m.room.message":
-            raise MatrixError(
-                "Cannot create a message from a non-message or undecrypted event"
-            )
-
-        content = source.get("content")
+        content = source.get("content", {}) if isinstance(source, dict) else {}
 
         if not isinstance(content, dict):
-            raise MatrixError("Message event has invalid content")
+            content = {}
 
         relation = content.get("m.relates_to")
         new_content = content.get("m.new_content")
