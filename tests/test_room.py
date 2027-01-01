@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, Mock, MagicMock
 from nio import (
     MatrixRoom,
     Event,
+    RoomMessage,
+    RedactedEvent,
     RoomSendError,
     RoomGetEventError,
     RoomReadMarkersError,
@@ -43,13 +45,24 @@ def room(matrix_room, client):
 
 @pytest.fixture
 def mock_send_response(client):
-    """Set up client to return a mock event after room_send and fetch_event."""
+    """Set up client to return a realistic message event after room_send."""
     send_response = Mock()
     send_response.event_id = "$event123"
     client.room_send = AsyncMock(return_value=send_response)
 
-    mock_event = MagicMock(spec=Event)
-    mock_event.event_id = "$event123"
+    event_data = {
+        "type": "m.room.message",
+        "event_id": "$event123",
+        "room_id": "!room:example.com",
+        "sender": "@bot:matrix.org",
+        "origin_server_ts": 123456789,
+        "content": {
+            "msgtype": "m.text",
+            "body": "Hello world!",
+        },
+        "unsigned": {},
+    }
+    mock_event = RoomMessage.parse_event(event_data)
 
     get_event_response = Mock()
     get_event_response.event = mock_event
@@ -232,8 +245,17 @@ async def test_send_audio__expect_audio_message_with_duration(
 
 @pytest.mark.asyncio
 async def test_fetch_event__expect_event_returned(room, client):
-    mock_event = MagicMock(spec=Event)
-    mock_event.event_id = "$event123"
+    mock_event = RoomMessage.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$event123",
+            "room_id": "!room:example.com",
+            "sender": "@user:matrix.org",
+            "origin_server_ts": 123456789,
+            "content": {"msgtype": "m.text", "body": "Hello world!"},
+            "unsigned": {},
+        }
+    )
 
     response = Mock()
     response.event = mock_event
@@ -271,8 +293,20 @@ async def test_fetch_event_with_api_error__expect_matrix_error(room, client):
 
 @pytest.mark.asyncio
 async def test_fetch_message__expect_message_returned(room, client):
-    mock_event = MagicMock(spec=Event)
-    mock_event.event_id = "$event123"
+    mock_event = RoomMessage.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$event123",
+            "room_id": "!room:example.com",
+            "sender": "@user:matrix.org",
+            "origin_server_ts": 123456789,
+            "content": {
+                "msgtype": "m.text",
+                "body": "Hello world!",
+            },
+            "unsigned": {},
+        }
+    )
 
     response = Mock()
     response.event = mock_event
@@ -282,6 +316,7 @@ async def test_fetch_message__expect_message_returned(room, client):
 
     assert isinstance(result, Message)
     assert result.event_id == "$event123"
+    assert result.body == "Hello world!"
 
 
 @pytest.mark.asyncio
@@ -675,3 +710,156 @@ def test_room_duplicate_room_type__expect_value_error():
 
         class DuplicateSpace(Room, room_type="m.space"):
             pass
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "message_content",
+    [
+        {"msgtype": "m.text", "body": "Hello"},
+        {
+            "msgtype": "m.text",
+            "body": "Hello",
+            "format": "org.matrix.custom.html",
+            "formatted_body": "<strong>Hello</strong>",
+        },
+        {"msgtype": "m.notice", "body": "Important notice"},
+        {
+            "msgtype": "m.image",
+            "body": "photo.png",
+            "url": "mxc://example.com/image",
+            "info": {"mimetype": "image/png", "size": 123},
+        },
+        {
+            "msgtype": "m.file",
+            "body": "report.pdf",
+            "url": "mxc://example.com/file",
+            "info": {"mimetype": "application/pdf", "size": 456},
+        },
+        {
+            "msgtype": "m.audio",
+            "body": "recording.ogg",
+            "url": "mxc://example.com/audio",
+            "info": {"mimetype": "audio/ogg", "size": 789},
+        },
+        {
+            "msgtype": "m.video",
+            "body": "recording.mp4",
+            "url": "mxc://example.com/video",
+            "info": {
+                "mimetype": "video/mp4",
+                "size": 1024,
+                "w": 640,
+                "h": 480,
+            },
+        },
+    ],
+)
+async def test_send_message__preserves_content_and_removes_relations(
+    room, client, mock_send_response, message_content
+):
+    original_content = {
+        **message_content,
+        "m.relates_to": {"m.in_reply_to": {"event_id": "$original_parent"}},
+        "m.mentions": {"user_ids": ["@alice:matrix.org"]},
+    }
+
+    event = RoomMessage.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$original",
+            "room_id": "!source:example.com",
+            "sender": "@user:matrix.org",
+            "origin_server_ts": 123456789,
+            "content": original_content,
+            "unsigned": {},
+        }
+    )
+    message = Message(room=room, event=event, client=client)
+    original_before = message.content
+
+    await room.send_message(message)
+
+    sent_content = client.room_send.call_args.kwargs["content"]
+
+    assert sent_content == {**message_content, "m.mentions": {}}
+    assert "m.relates_to" not in sent_content
+    assert sent_content["m.mentions"] == {}
+    assert message.content == original_before
+
+
+@pytest.mark.asyncio
+async def test_send_message_with_mentions__preserves_mentions_and_removes_relation(
+    room, client, mock_send_response
+):
+    original_content = {
+        "msgtype": "m.text",
+        "body": "Hello Alice",
+        "m.relates_to": {"m.in_reply_to": {"event_id": "$original_parent"}},
+        "m.mentions": {"user_ids": ["@alice:matrix.org"]},
+    }
+
+    event = RoomMessage.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$original",
+            "room_id": "!source:example.com",
+            "sender": "@user:matrix.org",
+            "origin_server_ts": 123456789,
+            "content": original_content,
+            "unsigned": {},
+        }
+    )
+    message = Message(room=room, event=event, client=client)
+
+    await room.send_message(message, mention=True)
+
+    sent_content = client.room_send.call_args.kwargs["content"]
+
+    assert sent_content == {
+        "msgtype": "m.text",
+        "body": "Hello Alice",
+        "m.mentions": {"user_ids": ["@alice:matrix.org"]},
+    }
+    assert "m.relates_to" not in sent_content
+    assert message.content == original_content
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("event_type", ["m.room.encrypted", "m.room.member"])
+async def test_send_message__rejects_non_message_event(room, event_type):
+    message = MagicMock(spec=Message)
+    message.event = Mock(source={"type": event_type})
+
+    with pytest.raises(MatrixError, match="Cannot forward a non-message"):
+        await room.send_message(message)
+
+
+@pytest.mark.asyncio
+async def test_send_message__rejects_redacted_message(room):
+    message = MagicMock(spec=Message)
+    message.event = Event.parse_event(
+        {
+            "type": "m.room.message",
+            "event_id": "$deleted",
+            "room_id": "!source:example.com",
+            "sender": "@user:example.com",
+            "origin_server_ts": 123456789,
+            "content": {},
+            "unsigned": {
+                "redacted_because": {
+                    "type": "m.room.redaction",
+                    "event_id": "$redaction",
+                    "room_id": "!source:example.com",
+                    "sender": "@moderator:example.com",
+                    "origin_server_ts": 123456790,
+                    "content": {"reason": "deleted"},
+                }
+            },
+        }
+    )
+
+    assert isinstance(message.event, RedactedEvent)
+
+    with pytest.raises(MatrixError, match="Cannot forward a non-message"):
+        await room.send_message(message)

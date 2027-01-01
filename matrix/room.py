@@ -4,12 +4,14 @@ from nio import (
     AsyncClient,
     MatrixRoom,
     Event,
+    RoomMessage,
     RoomGetStateEventResponse,
     RoomGetStateEventError,
 )
 
 from matrix.component import Component
 from matrix.api import matrix_call
+from matrix.errors import MatrixError
 from matrix.message import Message
 from matrix.content import (
     BaseMessageContent,
@@ -24,6 +26,15 @@ from matrix.content import (
     ComponentContent,
 )
 from matrix.types import File, Image, Audio, Video
+
+
+class _ForwardedMessageContent(BaseMessageContent):
+    def __init__(self, content: dict[str, Any]) -> None:
+        self.content = content
+
+    def build(self) -> dict[str, Any]:
+        return self.content
+
 
 _registry: dict[str, type["Room"]] = {}
 
@@ -220,6 +231,35 @@ class Room:
             payload = MarkdownMessage(content)
 
         return await self._send_payload(payload)
+
+    async def send_message(
+        self,
+        message: Message,
+        *,
+        mention: bool = False,
+    ) -> Message:
+        """Send an existing message's content to this room.
+
+        Preserves the original message type and payload, including
+        formatted text, images, and files.
+
+        ## Example
+
+        ```python
+        await destination_room.send_message(message)
+        await destination_room.send_message(message, mention=True)
+        ```
+        """
+        if not isinstance(message.event, RoomMessage):
+            raise MatrixError("Cannot forward a non-message or undecrypted event")
+
+        content = message.content
+        content.pop("m.relates_to", None)
+
+        if not mention:
+            content["m.mentions"] = {}
+
+        return await self._send_payload(_ForwardedMessageContent(content))
 
     async def send_file(self, file: File) -> Message:
         """Send a file, image, video, or audio to the room.

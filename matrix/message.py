@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING, Self
+from copy import deepcopy
+from typing import Any, TYPE_CHECKING, Self
 
 from nio import (
     AsyncClient,
@@ -25,7 +26,26 @@ class Message:
         self._matrix_event: Event = event
         self._client = client
 
-        self._body = getattr(self._matrix_event, "body", None)
+        source = getattr(event, "source", None)
+
+        content = source.get("content", {}) if isinstance(source, dict) else {}
+
+        if not isinstance(content, dict):
+            content = {}
+
+        relation = content.get("m.relates_to")
+        new_content = content.get("m.new_content")
+
+        if (
+            isinstance(relation, dict)
+            and relation.get("rel_type") == "m.replace"
+            and isinstance(new_content, dict)
+        ):
+            content = new_content
+
+        self._content = deepcopy(content)
+        body = self._content.get("body")
+        self._body = body if isinstance(body, str) else None
 
     def __repr__(self) -> str:
         return f"<Message id={self.event_id!r} body={self.body!r}>"
@@ -54,6 +74,11 @@ class Message:
     def body(self) -> str | None:
         """The text content of this message."""
         return self._body
+
+    @property
+    def content(self) -> dict[str, Any]:
+        """The complete content payload of this message."""
+        return deepcopy(self._content)
 
     @property
     def key(self) -> str | None:
@@ -119,6 +144,20 @@ class Message:
             return await self.room.send_text(content=body, reply_to=self.event_id)
         except Exception as e:
             raise MatrixError(f"Failed to send reply: {e}")
+
+    async def forward(self, room: "Room", *, mention: bool = False) -> "Message":
+        """Forward this message to another room.
+
+        ## Example
+
+        ```python
+        await message.forward(destination_room)
+
+        # Preserve original mention metadata if desired.
+        await message.forward(destination_room, mention=True)
+        ```
+        """
+        return await room.send_message(self, mention=mention)
 
     async def react(self, emoji: str) -> None:
         """Add a reaction emoji to this message.
@@ -199,6 +238,10 @@ class Message:
             ),
             error_message="Failed to edit message",
         )
+        self._content = {
+            "msgtype": "m.text",
+            "body": new_body,
+        }
         self._body = new_body
 
     async def delete(self, reason: str | None = None) -> None:
