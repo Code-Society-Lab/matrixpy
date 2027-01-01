@@ -4,6 +4,7 @@ from nio import (
     AsyncClient,
     MatrixRoom,
     Event,
+    RoomMessage,
     RoomGetStateEventResponse,
     RoomGetStateEventError,
 )
@@ -249,16 +250,8 @@ class Room:
         await destination_room.send_message(message, mention=True)
         ```
         """
-        event_source = getattr(message.event, "source", None)
-
-        if (
-            not isinstance(event_source, dict)
-            or event_source.get("type") != "m.room.message"
-        ):
+        if not isinstance(message.event, RoomMessage):
             raise MatrixError("Cannot forward a non-message or undecrypted event")
-
-        if not isinstance(event_source.get("content"), dict):
-            raise MatrixError("Message event has invalid content")
 
         content = message.content
         content.pop("m.relates_to", None)

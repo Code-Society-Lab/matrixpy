@@ -4,6 +4,7 @@ from nio import (
     MatrixRoom,
     Event,
     RoomMessage,
+    RedactedEvent,
     RoomSendError,
     RoomGetEventError,
     RoomReadMarkersError,
@@ -835,14 +836,30 @@ async def test_send_message__rejects_non_message_event(room, event_type):
 
 
 @pytest.mark.asyncio
-async def test_send_message__rejects_invalid_content(room):
+async def test_send_message__rejects_redacted_message(room):
     message = MagicMock(spec=Message)
-    message.event = Mock(
-        source={
+    message.event = Event.parse_event(
+        {
             "type": "m.room.message",
-            "content": None,
+            "event_id": "$deleted",
+            "room_id": "!source:example.com",
+            "sender": "@user:example.com",
+            "origin_server_ts": 123456789,
+            "content": {},
+            "unsigned": {
+                "redacted_because": {
+                    "type": "m.room.redaction",
+                    "event_id": "$redaction",
+                    "room_id": "!source:example.com",
+                    "sender": "@moderator:example.com",
+                    "origin_server_ts": 123456790,
+                    "content": {"reason": "deleted"},
+                }
+            },
         }
     )
 
-    with pytest.raises(MatrixError, match="Message event has invalid content"):
+    assert isinstance(message.event, RedactedEvent)
+
+    with pytest.raises(MatrixError, match="Cannot forward a non-message"):
         await room.send_message(message)
