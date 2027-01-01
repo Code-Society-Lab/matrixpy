@@ -16,6 +16,15 @@ Brief description of what this PR does and why.
 - [ ] Documentation
 - [ ] Other: ___
 
+### Demo
+<!--
+Show your change running with a real bot in a Matrix room. A screen recording is preferred, but clear screenshots are accepted.
+
+REQUIRED for features and bug fixes. Write N/A for anything else.
+
+Hide any access tokens, passwords or other sensitive information.
+-->
+
 ### Pre-merge Checklist
 - [ ] Run tests: `pytest`
 - [ ] Run type check: `mypy`

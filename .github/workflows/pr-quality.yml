@@ -24,12 +24,13 @@ jobs:
     steps:
       - uses: peakoss/anti-slop@v0.4.0
         with:
+          max-failures: 1
           close-pr: false
           require-pr-template: true
           failure-add-pr-labels: "needs triage"
           failure-pr-message: |
             Hi, this pull request was flagged for a manual check before review.
 
-            This isn't a rejection. Please read [CONTRIBUTING.md](https://github.com/Code-Society-Lab/matrixpy/blob/main/CONTRIBUTING.md), especially the sections on good first issues and AI usage, and reply in your own words with how you tested your change.
+            This isn't a rejection. Please read [CONTRIBUTING.md](https://github.com/Code-Society-Lab/matrixpy/blob/main/CONTRIBUTING.md), especially the sections on good first issues and AI usage, and reply in your own words with how you tested your change. If it's a feature or bug fix, include a screen recording or screenshots of it running with a real bot.
 
             cc @PenguinBoi12
