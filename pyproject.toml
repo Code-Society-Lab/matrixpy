@@ -21,7 +21,7 @@ dependencies = [
     "logger",
     "PyYAML==6.0.4",
     "markdown==3.10.3",
-    "APScheduler==3.11.3",
+    "APScheduler==3.11.4",
     "envyaml==1.10.211231",
 ]
 
