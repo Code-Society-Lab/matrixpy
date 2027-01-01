@@ -120,3 +120,31 @@ def is_room_encrypted() -> Callable:
         return cmd
 
     return wrapper
+
+
+def is_space() -> Callable:
+    """
+    Decorator to restrict a command to spaces (rooms of type `m.space`).
+
+    ## Example
+
+    ```python
+    @is_space()
+    @bot.command("announce")
+    async def announce(ctx: Context) -> None:
+        await ctx.reply("This command only works in spaces.")
+
+    @announce.error(CheckError)
+    async def announce_error(ctx: Context, error: CheckError) -> None:
+        await ctx.reply("This command can only be used in a space.")
+    ```
+    """
+
+    async def _is_space(ctx: "Context") -> bool:
+        return ctx.room.room_type == "m.space"
+
+    def wrapper(cmd: "Command") -> "Command":
+        cmd.check(_is_space)
+        return cmd
+
+    return wrapper

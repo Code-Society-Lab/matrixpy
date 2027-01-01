@@ -1,6 +1,6 @@
 # Checks
 
-Checks are decorators that gate command execution. They run before the command callback and can block invocation by raising a `CheckError`. matrix.py ships with a built-in `cooldown` check; you can also write custom checks with `Registry.add_check`.
+Checks are decorators that gate command execution. They run before the command callback and can block invocation by raising a `CheckError`. matrix.py ships with built-in check decorators (`cooldown`, `is_admin`, `is_moderator`, `is_room_encrypted`, `is_space`); you can also write custom checks with `Registry.add_check`.
 
 ```python
 from matrix import Bot, Context
